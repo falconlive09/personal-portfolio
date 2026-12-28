@@ -577,7 +577,7 @@ export default function AboutSection() {
             className="relative bg-background text-foreground dark:bg-black dark:text-white transition-colors duration-500"
         >
             {/* 1. STICKY PLANE - Lead-in */}
-            <div className="sticky max-lg:relative top-0 h-screen max-lg:h-[100svh] w-full flex items-center justify-center z-0 overflow-hidden pointer-events-none">
+            <div className="sticky max-lg:relative top-0 h-screen max-lg:h-auto max-lg:min-h-[100svh] w-full flex items-center justify-center z-0 overflow-hidden pointer-events-none">
                 <motion.div
                     style={compact ? undefined : { scale, opacity, y: yLeadIn }}
                     className="relative px-4 md:px-6 w-full max-w-[1700px] mx-auto"

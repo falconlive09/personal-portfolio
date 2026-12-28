@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useCallback, useEffect, Fragment } from 'react';
+import { useState, useCallback, useEffect, useRef, Fragment } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, type Variants } from 'framer-motion';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useTheme } from 'next-themes';
+import { useLenis } from 'lenis/react';
 import { Spotlight } from '@/components/ui/spotlight-new';
 import {
     ChevronUp,
@@ -24,7 +25,6 @@ import {
     Code2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useIsMobile } from '@/hooks/useIsMobile';
 import { portfolioData } from '@/data/portfolio';
 
 type SocialIconComponent = typeof Github;
@@ -85,10 +85,15 @@ function SocialCard({ social }: { social: SocialLink }) {
     );
 }
 
+// Runs only for in-app navigation: not for new tabs (Cmd/Ctrl-click), external links or mailto:
+type NavigateHandler = (href: string, event: { preventDefault: () => void }) => void;
+
 export function Footer() {
     const { theme } = useTheme();
     const tNav = useTranslations('navigation');
     const t = useTranslations('footer');
+    const pathname = usePathname();
+    const lenis = useLenis();
     const [isExpanded, setIsExpanded] = useState(false);
     const [isAboutExpanded, setIsAboutExpanded] = useState(false);
     const [isEmailHovered, setIsEmailHovered] = useState(false);
@@ -96,6 +101,14 @@ export function Footer() {
     const [mounted, setMounted] = useState(false);
     const [copyrightIndex, setCopyrightIndex] = useState(0);
     const [localTime, setLocalTime] = useState<string>('');
+
+    // The footer is part of the shared layout, so it stays mounted (and open) when the page changes.
+    // Close it in the same render as the change, so it fades out straight over the page transition.
+    const [lastPathname, setLastPathname] = useState(pathname);
+    if (pathname !== lastPathname) {
+        setLastPathname(pathname);
+        setIsExpanded(false);
+    }
 
     useEffect(() => {
         const updateTime = () => {
@@ -146,6 +159,15 @@ export function Footer() {
         setIsExpanded(false);
     }, []);
 
+    // Links to the page you're already on don't change the route, so the check above never sees them.
+    // Jump to the top while the footer still covers the page, then close.
+    const handleNavigate = useCallback<NavigateHandler>((href, event) => {
+        if (href !== pathname) return;
+        event.preventDefault(); // already here, nothing to load
+        lenis?.scrollTo('top', { immediate: true });
+        setIsExpanded(false);
+    }, [pathname, lenis]);
+
     const handleCopyEmail = () => {
         navigator.clipboard.writeText(portfolioData.personal.email);
         setCopied(true);
@@ -158,7 +180,6 @@ export function Footer() {
         open: { opacity: 1 }
     };
 
-    const pathname = usePathname();
     const isBlog = pathname?.includes('/blog');
     const isBlogDetail = pathname?.includes('/blog/') && pathname.split('/blog/')[1]?.length > 0;
     const isGallery = pathname?.includes('/gallery');
@@ -271,22 +292,28 @@ export function Footer() {
                             animate="open"
                             exit="closed"
                             transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                            className="fixed inset-0 z-[10000] bg-white dark:bg-black flex flex-col pt-0 overflow-hidden"
+                            // Without this, Lenis keeps scrolling the page behind the footer on mouse wheel
+                            data-lenis-prevent
+                            // Scrolls only on screens too short to fit everything, e.g. a phone in landscape
+                            className="fixed inset-0 z-[10000] bg-white dark:bg-black flex flex-col pt-0 overflow-hidden [@media(max-height:600px)]:overflow-y-auto overscroll-contain no-scrollbar"
                         >
-                            <Spotlight
-                                gradientFirst={theme === 'dark'
-                                    ? "radial-gradient(68.54% 68.72% at 55.02% 31.46%, hsla(210, 100%, 85%, .08) 0, hsla(210, 100%, 55%, .02) 50%, hsla(210, 100%, 45%, 0) 80%)"
-                                    : "radial-gradient(68.54% 68.72% at 55.02% 31.46%, hsla(0, 0%, 20%, .03) 0, hsla(0, 0%, 15%, .01) 50%, hsla(0, 0%, 10%, 0) 80%)"
-                                }
-                                gradientSecond={theme === 'dark'
-                                    ? "radial-gradient(50% 50% at 50% 50%, hsla(210, 100%, 85%, .06) 0, hsla(210, 100%, 55%, .02) 80%, transparent 100%)"
-                                    : "radial-gradient(50% 50% at 50% 50%, hsla(0, 0%, 20%, .02) 0, hsla(0, 0%, 15%, .01) 80%, transparent 100%)"
-                                }
-                                gradientThird={theme === 'dark'
-                                    ? "radial-gradient(50% 50% at 50% 50%, hsla(210, 100%, 85%, .04) 0, hsla(210, 100%, 45%, .02) 80%, transparent 100%)"
-                                    : "radial-gradient(50% 50% at 50% 50%, hsla(0, 0%, 20%, .01) 0, hsla(0, 0%, 15%, .01) 80%, transparent 100%)"
-                                }
-                            />
+                            {/* Fixed, so the glow keeps filling the screen when the footer scrolls */}
+                            <div className="fixed inset-0 z-40 overflow-hidden pointer-events-none">
+                                <Spotlight
+                                    gradientFirst={theme === 'dark'
+                                        ? "radial-gradient(68.54% 68.72% at 55.02% 31.46%, hsla(210, 100%, 85%, .08) 0, hsla(210, 100%, 55%, .02) 50%, hsla(210, 100%, 45%, 0) 80%)"
+                                        : "radial-gradient(68.54% 68.72% at 55.02% 31.46%, hsla(0, 0%, 20%, .03) 0, hsla(0, 0%, 15%, .01) 50%, hsla(0, 0%, 10%, 0) 80%)"
+                                    }
+                                    gradientSecond={theme === 'dark'
+                                        ? "radial-gradient(50% 50% at 50% 50%, hsla(210, 100%, 85%, .06) 0, hsla(210, 100%, 55%, .02) 80%, transparent 100%)"
+                                        : "radial-gradient(50% 50% at 50% 50%, hsla(0, 0%, 20%, .02) 0, hsla(0, 0%, 15%, .01) 80%, transparent 100%)"
+                                    }
+                                    gradientThird={theme === 'dark'
+                                        ? "radial-gradient(50% 50% at 50% 50%, hsla(210, 100%, 85%, .04) 0, hsla(210, 100%, 45%, .02) 80%, transparent 100%)"
+                                        : "radial-gradient(50% 50% at 50% 50%, hsla(0, 0%, 20%, .01) 0, hsla(0, 0%, 15%, .01) 80%, transparent 100%)"
+                                    }
+                                />
+                            </div>
 
                             {/* Top Marquee */}
                             <div className="flex-shrink-0 pt-[5vh]">
@@ -296,11 +323,11 @@ export function Footer() {
                             <div className="flex-1 flex flex-col px-[8vw] pt-[4vh] pb-0 justify-between relative">
                                 <div className="flex-1 flex flex-col justify-center max-w-[1600px] w-full mx-auto relative">
 
-                                    {/* Close Button - Size-Locked with clamp */}
-                                    <div className="absolute top-0 right-[-2vw] z-[10001]">
+                                    {/* Close Button - Size-Locked with clamp. Sticky, so it stays in reach when the footer scrolls */}
+                                    <div className="absolute inset-y-0 right-[-2vw] z-[10001] pointer-events-none">
                                         <motion.button
                                             onClick={closeExpanded}
-                                            className="relative p-[clamp(12px,1.2vw,20px)] flex items-center justify-center"
+                                            className="sticky top-4 pointer-events-auto p-[clamp(12px,1.2vw,20px)] flex items-center justify-center"
                                             initial={{ opacity: 0, scale: 0.8 }}
                                             animate={{ opacity: 1, scale: 1 }}
                                             transition={{ delay: 0.3 }}
@@ -321,10 +348,10 @@ export function Footer() {
                                     {/* Main Grid - 4 columns from md, 2 on phones so text stays readable */}
                                     <div className="w-full grid grid-cols-2 md:grid-cols-4 gap-x-[5vw] gap-y-[4vh] max-md:gap-y-10">
                                         <FooterColumn title={t('links')}>
-                                            <FooterLink href="/">{tNav('home')}</FooterLink>
-                                            <FooterLink href="/resume">{tNav('resume')}</FooterLink>
-                                            <FooterLink href="/contact">{tNav('contact')}</FooterLink>
-                                            <AboutHoverMenu tNav={tNav} onExpandChange={setIsAboutExpanded} />
+                                            <FooterLink href="/" onNavigate={handleNavigate}>{tNav('home')}</FooterLink>
+                                            <FooterLink href="/resume" onNavigate={handleNavigate}>{tNav('resume')}</FooterLink>
+                                            <FooterLink href="/contact" onNavigate={handleNavigate}>{tNav('contact')}</FooterLink>
+                                            <AboutHoverMenu tNav={tNav} onExpandChange={setIsAboutExpanded} onNavigate={handleNavigate} />
                                         </FooterColumn>
 
                                         <FooterColumn title={t('socials')}>
@@ -419,7 +446,7 @@ function FooterColumn({ title, children }: { title: string; children: React.Reac
     );
 }
 
-function FooterLink({ href, children, target }: { href: string; children: React.ReactNode; target?: string }) {
+function FooterLink({ href, children, target, onNavigate }: { href: string; children: React.ReactNode; target?: string; onNavigate?: NavigateHandler }) {
     return (
         <motion.div
             whileHover={{ x: 5 }}
@@ -429,6 +456,7 @@ function FooterLink({ href, children, target }: { href: string; children: React.
                 href={href}
                 target={target}
                 rel={target === '_blank' ? 'noopener noreferrer' : undefined}
+                onNavigate={(event) => onNavigate?.(href, event)}
                 className="text-zinc-900 dark:text-white text-[clamp(14px,1.2vw,22px)] font-medium hover:text-zinc-500 dark:hover:text-zinc-400 transition-colors w-fit whitespace-nowrap block"
             >
                 {children}
@@ -437,10 +465,10 @@ function FooterLink({ href, children, target }: { href: string; children: React.
     );
 }
 
-function AboutHoverMenu({ tNav, onExpandChange }: { tNav: (key: string) => string; onExpandChange: (expanded: boolean) => void }) {
+function AboutHoverMenu({ tNav, onExpandChange, onNavigate }: { tNav: (key: string) => string; onExpandChange: (expanded: boolean) => void; onNavigate: NavigateHandler }) {
     const [isHovered, setIsHovered] = useState(false);
-    const isMobile = useIsMobile();
     const [isOpen, setIsOpen] = useState(false);
+    const listRef = useRef<HTMLDivElement>(null);
 
     const subLinks = [
         { href: '/achievements', label: tNav('achievements') },
@@ -451,7 +479,8 @@ function AboutHoverMenu({ tNav, onExpandChange }: { tNav: (key: string) => strin
         { href: '/gallery', label: tNav('gallery') },
     ];
 
-    const active = isMobile ? isOpen : isHovered;
+    // Opens on hover with a mouse, and with a click or tap anywhere on "About"
+    const active = isHovered || isOpen;
 
     useEffect(() => {
         onExpandChange(active);
@@ -488,40 +517,45 @@ function AboutHoverMenu({ tNav, onExpandChange }: { tNav: (key: string) => strin
     return (
         <div
             className="flex flex-col gap-2"
-            onMouseEnter={() => !isMobile && setIsHovered(true)}
-            onMouseLeave={() => !isMobile && setIsHovered(false)}
+            // Mouse only: a finger touching the screen also "enters", so the menu would flash open while swiping
+            onPointerEnter={(e) => e.pointerType === 'mouse' && setIsHovered(true)}
+            onPointerLeave={() => setIsHovered(false)}
         >
-            <div
-                className="flex items-center gap-2 cursor-pointer group w-fit"
-                onClick={() => isMobile && setIsOpen(!isOpen)}
+            <button
+                type="button"
+                onClick={() => setIsOpen(!isOpen)}
+                aria-expanded={active}
+                className="flex items-center gap-2 cursor-pointer group w-fit p-2 -m-2"
             >
-                <Link
-                    href="#about"
-                    className="text-zinc-900 dark:text-white text-[clamp(14px,1.2vw,22px)] font-medium group-hover:text-zinc-500 dark:group-hover:text-zinc-400 transition-colors"
-                >
+                <span className="text-zinc-900 dark:text-white text-[clamp(14px,1.2vw,22px)] font-medium group-hover:text-zinc-500 dark:group-hover:text-zinc-400 transition-colors">
                     {tNav('about')}
-                </Link>
-                <motion.div
+                </span>
+                <motion.span
                     animate={{ rotate: active ? 180 : 0 }}
                     transition={{ duration: 0.3 }}
                 >
                     <ChevronUp className="w-4 h-4 text-zinc-500 transform rotate-180" />
-                </motion.div>
-            </div>
+                </motion.span>
+            </button>
 
             <AnimatePresence>
                 {active && (
                     <motion.div
+                        ref={listRef}
                         variants={containerVariants}
                         initial="closed"
                         animate="open"
                         exit="closed"
-                        className="overflow-hidden flex flex-col gap-2 pl-4 border-l border-zinc-200 dark:border-white/10 ml-2"
+                        // On a short screen, scroll along as the list grows so all of it ends up visible.
+                        // Not with a mouse on it: that would move the list out from under the pointer.
+                        onUpdate={() => isOpen && !isHovered && listRef.current?.scrollIntoView({ block: 'nearest' })}
+                        className="overflow-hidden flex flex-col gap-2 pl-4 border-l border-zinc-200 dark:border-white/10 ml-2 scroll-mb-4"
                     >
                         {subLinks.map((link) => (
                             <motion.div key={link.href} variants={itemVariants}>
                                 <Link
                                     href={link.href}
+                                    onNavigate={(event) => onNavigate(link.href, event)}
                                     className="text-zinc-500 dark:text-zinc-400 text-[clamp(12px,1vw,18px)] font-medium hover:text-zinc-900 dark:hover:text-white transition-colors"
                                 >
                                     {link.label}

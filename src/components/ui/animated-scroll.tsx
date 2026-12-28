@@ -100,7 +100,10 @@ export default function ScrollAdventure() {
                         whileInView={{ opacity: 1, y: 0 }}
                         viewport={{ once: true, amount: 0.25 }}
                         transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-                        className="relative h-[100svh] w-full overflow-hidden bg-background dark:bg-black"
+                        className={cn(
+                            "relative w-full overflow-hidden bg-background dark:bg-black",
+                            'isBridge' in page ? "h-[100svh]" : "landscape:h-[100svh]"
+                        )}
                     >
                         {'isBridge' in page ? (
                             <BridgeSlide page={page} isActive scrollProgress={smoothProgress} index={i} compact />
@@ -149,9 +152,12 @@ export default function ScrollAdventure() {
 }
 
 // On phones and portrait tablets the split card stacks vertically (visual on top, text below); from lg up it is side by side.
-const halfClass = (side: 'left' | 'right', hasVisual: boolean) => cn(
+// `compact` (not pinned): in portrait the page fills the screen, but grows when the text needs more room,
+// e.g. in Safari on an iPhone, where the toolbars leave much less height than the full screen.
+const halfClass = (side: 'left' | 'right', hasVisual: boolean, compact: boolean) => cn(
     "relative w-full lg:w-1/2 lg:h-full landscape:w-1/2 landscape:h-full bg-background dark:bg-black z-10 overflow-hidden lg:order-none landscape:order-none",
     hasVisual ? "h-[38%] order-1 rounded-t-3xl lg:rounded-t-none landscape:rounded-t-none" : "h-[62%] order-2 rounded-b-3xl lg:rounded-b-none landscape:rounded-b-none",
+    compact && (hasVisual ? "portrait:h-[38svh]" : "portrait:h-auto portrait:min-h-[calc(62svh-2rem)]"),
     side === 'left' ? "lg:rounded-l-3xl landscape:rounded-l-3xl" : "lg:rounded-r-3xl landscape:rounded-r-3xl"
 );
 
@@ -197,14 +203,17 @@ function PageSlide({ page, isActive, scrollProgress, index, compact = false }: {
     );
 
     return (
-        <motion.div style={compact ? undefined : { zIndex }} className="absolute inset-0 flex items-center justify-center pointer-events-none p-4 md:p-8 lg:p-12">
+        <motion.div
+            style={compact ? undefined : { zIndex }}
+            className={cn("absolute inset-0 flex items-center justify-center pointer-events-none p-4 md:p-8 lg:p-12", compact && "portrait:relative portrait:min-h-[100svh]")}
+        >
             {/* Unified Card Container */}
             <div className="relative w-full h-full max-w-[1600px] flex flex-col lg:flex-row landscape:flex-row pointer-events-auto">
 
                 {/* LEFT HALF OF THE SPLIT CARD */}
                 <motion.div
                     style={compact ? undefined : { y: leftY }}
-                    className={halfClass('left', leftHasVisual)}
+                    className={halfClass('left', leftHasVisual, compact)}
                 >
                     <div className="w-full h-full relative overflow-hidden">
                         {page.leftComponent ? (
@@ -228,7 +237,7 @@ function PageSlide({ page, isActive, scrollProgress, index, compact = false }: {
                 {/* RIGHT HALF OF THE SPLIT CARD */}
                 <motion.div
                     style={compact ? undefined : { y: rightY }}
-                    className={halfClass('right', rightHasVisual)}
+                    className={halfClass('right', rightHasVisual, compact)}
                 >
                     <div className="w-full h-full relative overflow-hidden">
                         {page.rightComponent ? (
